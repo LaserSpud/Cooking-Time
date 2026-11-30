@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Kitchen Companion — Interactive Recipes</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Fraunces -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            serif: ['Fraunces', 'Georgia', 'serif']
+          },
+          colors: {
+            cream: '#FAF6F0',
+            card: '#FFFFFF',
+            espresso: '#241C18',
+            muted: '#6B645C',
+            sand: '#E8E2D9',
+            terracotta: '#C85A32',
+            terracottaDark: '#A84622',
+            terracottaSoft: '#F9EBE5',
+            sage: '#3D6B52',
+            sageSoft: '#EBF3EE'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background-color: #FAF6F0;
+      color: #241C18;
+      -webkit-tap-highlight-color: transparent;
+      padding-bottom: calc(10.5rem + env(safe-area-inset-bottom));
+    }
+
+    /* Ensures sticky section jump bar does not obscure scrolled-to section headers */
+    .recipe-section-card {
+      scroll-margin-top: 5.25rem;
+    }
+
+    /* Custom clean chevron for native mobile select dropdown */
+    select.recipe-select {
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23C85A32' stroke-width='2.5'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 1rem center;
+      background-size: 1.25rem;
+    }
+
+    /* Checked item strikethrough and subtle dim */
+    .check-row {
+      transition: background-color 0.18s ease, opacity 0.18s ease;
+    }
+    .check-row.is-checked .item-text {
+      text-decoration: line-through;
+      color: #8C847B;
+    }
+    .check-row.is-checked {
+      background-color: #F6F3EE;
+    }
+
+    /* Hide native number input spinners */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(200, 90, 50, 0.45); }
+      50% { box-shadow: 0 0 0 8px rgba(200, 90, 50, 0); }
+    }
+    .timer-active-ring {
+      animation: pulseBorder 2s infinite;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-terracottaSoft selection:text-terracottaDark">
+
+  <!-- Runtime Error Fallback Banner -->
+  <div id="errorBanner" class="hidden max-w-2xl mx-auto mt-4 px-4">
+    <div class="bg-red-50 border border-red-300 text-red-900 rounded-2xl p-4 text-sm">
+      <p class="font-bold">Something went wrong loading the recipe script.</p>
+      <p id="errorBannerMsg" class="mt-1 font-mono text-xs break-all"></p>
+    </div>
+  </div>
+
+  <!-- Main Container -->
+  <div class="max-w-2xl mx-auto px-4 sm:px-6 pt-5 sm:pt-8">
+
+    <!-- 1. TOP RECIPE SWITCHER CARD -->
+    <header class="mb-5">
+      <div class="bg-card border border-sand rounded-2xl p-3.5 sm:p-4 shadow-sm">
+        <label for="recipeSwitcher" class="block text-xs font-bold uppercase tracking-wider text-muted mb-1.5 pl-0.5">
+          SELECT RECIPE
+        </label>
+        <div class="relative">
+          <select
+            id="recipeSwitcher"
+            aria-label="Select Recipe"
+            class="recipe-select w-full bg-cream border-2 border-sand focus:border-terracotta focus:outline-none rounded-xl px-4 py-3 pr-11 text-base sm:text-lg font-semibold text-espresso cursor-pointer transition-colors"
+          >
+            <option value="chowder">Prawn &amp; Clam Chowder</option>
+            <option value="puddingCake">Hot Fudge Pudding Cake (@abharshomecafe)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 2. RECIPE HEADER & PORTION SCALER -->
+      <div class="mt-5">
+        <h1 id="recipeTitle" class="font-serif text-3xl sm:text-4xl font-bold text-espresso leading-tight tracking-tight">
+          Prawn &amp; Clam Chowder
+        </h1>
+        <p id="recipeSubtitle" class="mt-1.5 text-sm sm:text-base text-muted font-medium">
+          Creamy, comforting &amp; deeply savory • Adjust servings below
+        </p>
+      </div>
+
+      <!-- 3-Button Segmented Control for Portion Size (Shown for Prawn & Clam Chowder) -->
+      <div id="paxControlWrapper" class="mt-4">
+        <div class="flex items-center justify-between mb-1.5 px-0.5">
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted">Portion Size</span>
+          <span id="paxScaleBadge" class="text-xs font-semibold text-terracotta bg-terracottaSoft px-2.5 py-0.5 rounded-full">
+            Base Batch (1×)
+          </span>
+        </div>
+        <div id="paxBtnGroup" role="group" aria-label="Serving Size Selector" class="grid grid-cols-3 gap-2 bg-sand/60 p-1.5 rounded-2xl border border-sand">
+          <button
+            type="button"
+            data-pax="1"
+            class="pax-btn py-3 px-2 rounded-xl text-sm sm:text-base font-semibold transition-all bg-terracotta text-white shadow-sm"
+          >
+            1–2 Pax
+          </button>
+          <button
+            type="button"
+            data-pax="2"
+            class="pax-btn py-3 px-2 rounded-xl text-sm sm:text-base font-semibold transition-all text-espresso hover:bg-white/60"
+          >
+            3–4 Pax
+          </button>
+          <button
+            type="button"
+            data-pax="3"
+            class="pax-btn py-3 px-2 rounded-xl text-sm sm:text-base font-semibold transition-all text-espresso hover:bg-white/60"
+          >
+            5–6 Pax
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. RECIPE PROGRESS CARD -->
+      <div class="mt-5 bg-card border border-sand rounded-2xl p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex-1">
+          <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+            <span class="text-muted uppercase tracking-wider">Recipe Progress</span>
+            <span id="progressText" class="text-espresso">0 of 0 completed</span>
+          </div>
+          <div class="w-full h-2.5 bg-sand/70 rounded-full overflow-hidden">
+            <div id="progressBar" class="h-full bg-sage rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+        <button
+          type="button"
+          id="resetChecksBtn"
+          class="self-start sm:self-center shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-muted hover:text-espresso bg-cream hover:bg-sand/60 border border-sand transition-colors active:scale-[0.98]"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          Reset Checkboxes
+        </button>
+      </div>
+    </header>
+
+    <!-- 4. STICKY SECTION JUMP TAB BAR -->
+    <nav
+      id="sectionJumpBar"
+      aria-label="Jump to Recipe Section"
+      class="sticky top-0 z-30 -mx-4 px-4 sm:-mx-6 sm:px-6 py-2.5 mb-5 bg-[#FAF6F0]/95 backdrop-blur-md border-b border-sand/80"
+    >
+      <div class="grid grid-cols-3 gap-1.5 bg-sand/65 p-1.5 rounded-2xl border border-sand shadow-sm">
+        <button
+          type="button"
+          data-jump-target="ingredients"
+          class="jump-tab-btn py-2.5 px-2 rounded-xl text-sm sm:text-base font-semibold transition-all bg-terracotta text-white shadow-sm"
+        >
+          Ingredients
+        </button>
+        <button
+          type="button"
+          data-jump-target="prep"
+          class="jump-tab-btn py-2.5 px-2 rounded-xl text-sm sm:text-base font-semibold transition-all text-espresso hover:bg-white/60"
+        >
+          Prep
+        </button>
+        <button
+          type="button"
+          data-jump-target="cooking"
+          class="jump-tab-btn py-2.5 px-2 rounded-xl text-sm sm:text-base font-semibold transition-all text-espresso hover:bg-white/60"
+        >
+          Cooking
+        </button>
+      </div>
+    </nav>
+
+    <!-- 5. RECIPE CONTENT SECTIONS (Ingredients, Prep, Cooking) -->
+    <main id="recipeSections" class="space-y-6"></main>
+
+  </div>
+
+  <!-- 6. FIXED BOTTOM BACKGROUND-SAFE KITCHEN TIMER BAR -->
+  <aside
+    aria-label="Kitchen Timer"
+    class="fixed bottom-0 inset-x-0 z-40 bg-card/95 backdrop-blur-md border-t border-sand shadow-[0_-6px_24px_rgba(36,28,24,0.08)]"
+    style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom));"
+  >
+    <div class="max-w-2xl mx-auto px-4 pt-3">
+      <!-- Top Row: Countdown + Label + Start/Pause & Reset -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-3 min-w-0">
+          <div
+            id="timerDisplayBox"
+            class="px-3.5 py-1.5 rounded-xl bg-cream border border-sand font-mono text-2xl sm:text-3xl font-bold tracking-tight text-espresso tabular-nums shrink-0"
+          >
+            05:00
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span id="timerStatusDot" class="w-2 h-2 rounded-full bg-muted shrink-0"></span>
+              <p id="timerLabelDisplay" class="text-xs sm:text-sm font-semibold text-espresso truncate">
+                Kitchen Timer
+              </p>
+            </div>
+            <p id="timerSubStatus" class="text-[11px] text-muted truncate">
+              Background-safe • Tap preset or Start
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            id="timerStartPauseBtn"
+            class="px-4 py-2.5 rounded-xl bg-terracotta hover:bg-terracottaDark text-white font-semibold text-sm shadow-sm active:scale-[0.97] transition-all"
+          >
+            Start
+          </button>
+          <button
+            type="button"
+            id="timerResetBtn"
+            class="px-3 py-2.5 rounded-xl bg-cream hover:bg-sand/70 text-espresso border border-sand font-semibold text-sm active:scale-[0.97] transition-all"
+          >
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom Row: Quick Presets + Custom Minutes Input -->
+      <div id="timerPresetsRow" class="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-muted mr-1 shrink-0">Presets:</span>
+        <button type="button" data-preset="1" class="preset-btn shrink-0 px-2.5 py-1.5 rounded-lg bg-cream hover:bg-terracottaSoft hover:text-terracottaDark border border-sand text-xs font-semibold text-espresso transition-colors">1m</button>
+        <button type="button" data-preset="3" class="preset-btn shrink-0 px-2.5 py-1.5 rounded-lg bg-cream hover:bg-terracottaSoft hover:text-terracottaDark border border-sand text-xs font-semibold text-espresso transition-colors">3m</button>
+        <button type="button" data-preset="5" class="preset-btn shrink-0 px-2.5 py-1.5 rounded-lg bg-cream hover:bg-terracottaSoft hover:text-terracottaDark border border-sand text-xs font-semibold text-espresso transition-colors">5m</button>
+        <button type="button" data-preset="12" class="preset-btn shrink-0 px-2.5 py-1.5 rounded-lg bg-cream hover:bg-terracottaSoft hover:text-terracottaDark border border-sand text-xs font-semibold text-espresso transition-colors">12m</button>
+        <button type="button" data-preset="55" class="preset-btn shrink-0 px-2.5 py-1.5 rounded-lg bg-cream hover:bg-terracottaSoft hover:text-terracottaDark border border-sand text-xs font-semibold text-espresso transition-colors">55m</button>
+
+        <form id="customTimerForm" class="flex items-center gap-1 ml-auto shrink-0">
+          <input
+            type="number"
+            id="customMinutesInput"
+            min="1"
+            max="240"
+            step="1"
+            placeholder="Min"
+            aria-label="Custom minutes"
+            class="w-14 px-2 py-1.5 rounded-lg bg-cream border border-sand text-xs font-semibold text-center text-espresso focus:border-terracotta focus:outline-none"
+          />
+          <button
+            type="submit"
+            class="px-2.5 py-1.5 rounded-lg bg-espresso text-white text-xs font-semibold hover:bg-espresso/90 transition-colors"
+          >
+            Set
+          </button>
+        </form>
+      </div>
+    </div>
+  </aside>
+
+  <!-- TIMER COMPLETION MODAL -->
+  <div
+    id="timerCompleteModal"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="alarmModalTitle"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-espresso/60 backdrop-blur-sm p-4"
+  >
+    <div class="bg-card border-2 border-terracotta rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl">
+      <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-terracottaSoft text-terracotta flex items-center justify-center">
+        <svg class="w-9 h-9 animate-bounce" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </div>
+      <h2 id="alarmModalTitle" class="font-serif text-2xl font-bold text-espresso">
+        Timer Done!
+      </h2>
+      <p id="alarmModalLabel" class="mt-1.5 text-base font-medium text-muted">
+        Your cooking step is complete.
+      </p>
+      <div class="mt-6 flex flex-col gap-2.5">
+        <button
+          type="button"
+          id="dismissAlarmBtn"
+          class="w-full py-3.5 px-5 rounded-2xl bg-terracotta hover:bg-terracottaDark text-white font-bold text-base shadow-md active:scale-[0.98] transition-all"
+        >
+          Stop Alarm &amp; Dismiss
+        </button>
+        <button
+          type="button"
+          id="snoozeOneMinBtn"
+          class="w-full py-2.5 px-4 rounded-xl bg-cream hover:bg-sand/70 text-espresso border border-sand font-semibold text-sm transition-colors"
+        >
+          +1 Extra Minute
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Global error listener to catch any unexpected issue cleanly
+      window.addEventListener('error', function (event) {
+        var banner = document.getElementById('errorBanner');
+        var msgEl = document.getElementById('errorBannerMsg');
+        if (banner && msgEl) {
+          banner.classList.remove('hidden');
+          msgEl.textContent = event.message || 'Unknown error';
+        }
+      });
+
+      /**
+       * =========================================================================
+       * 1. SAFE STORAGE HELPER (WORKS ON iOS SAFARI, PRIVATE MODE & data: URLS)
+       * =========================================================================
+       */
+      var memoryStore = {};
+      var safeStorage = {
+        getItem: function (key) {
+          try {
+            return window.localStorage.getItem(key);
+          } catch (e) {
+            return Object.prototype.hasOwnProperty.call(memoryStore, key) ? memoryStore[key] : null;
+          }
+        },
+        setItem: function (key, val) {
+          memoryStore[key] = String(val);
+          try {
+            window.localStorage.setItem(key, String(val));
+          } catch (e) {
+            // Silently fall back to in-memory storage when localStorage is restricted
+          }
+        }
+      };
+
+      var STORAGE_KEYS = {
+        ACTIVE_RECIPE: 'kc_active_recipe_v4',
+        PAX_MULTIPLIER: 'kc_pax_multiplier_v4',
+        CHECKED_ITEMS: 'kc_checked_items_v4',
+        TIMER_STATE: 'kc_background_timer_v4'
+      };
+
+      /**
+       * =========================================================================
+       * 2. CLEAN SCALING FORMATTERS FOR PRAWN & CLAM CHOWDER (1x, 2x, 3x)
+       * =========================================================================
+       */
+      var fmt = {
+        grams: function (baseGrams, m) {
+          return (baseGrams * m) + 'g';
+        },
+        rangeGrams: function (minG, maxG, m) {
+          return (minG * m) + '–' + (maxG * m) + 'g';
+        },
+        ml: function (baseMl, m) {
+          var total = baseMl * m;
+          if (total >= 1000 && total % 1000 === 0) {
+            return (total / 1000) + 'L (' + total + 'ml)';
+          }
+          return total + 'ml';
+        },
+        tbsp: function (baseTbsp, m) {
+          return (baseTbsp * m) + ' tbsp';
+        },
+        wholeCount: function (baseCount, m, singular, plural) {
+          var total = baseCount * m;
+          return total + ' ' + (total === 1 ? singular : plural);
+        },
+        halfUnit: function (m, singular, plural) {
+          if (m === 1) return '1/2 ' + singular;
+          if (m === 2) return '1 ' + singular;
+          return '1 1/2 ' + plural;
+        },
+        quarterTsp: function (m) {
+          if (m === 1) return '1/4 tsp';
+          if (m === 2) return '1/2 tsp';
+          return '3/4 tsp';
+        },
+        halfTsp: function (m) {
+          if (m === 1) return '1/2 tsp';
+          if (m === 2) return '1 tsp';
+          return '1 1/2 tsp';
+        }
+      };
+
+      /**
+       * =========================================================================
+       * 3. STRUCTURED RECIPE DATA (PRAWN & CLAM CHOWDER + HOT FUDGE PUDDING CAKE)
+       * =========================================================================
+       */
+      var RECIPES = {
+        chowder: {
+          id: 'chowder',
+          title: 'Prawn & Clam Chowder',
+          subtitle: 'Creamy, comforting & deeply savory • Adjust servings below',
+          hasPaxScaler: true,
+          sections: [
+            {
+              id: 'ingredients',
+              title: 'Ingredients',
+              icon: 'basket',
+              items: [
+                {
+                  id: 'c_ing_1',
+                  text: function (m) {
+                    return fmt.grams(200, m) + ' RichSeas frozen clam meat';
+                  }
+                },
+                {
+                  id: 'c_ing_2',
+                  text: function (m) {
+                    return fmt.grams(100, m) + ' peeled prawns';
+                  }
+                },
+                {
+                  id: 'c_ing_3',
+                  text: function (m) {
+                    return fmt.halfUnit(m, 'chicken stock cube', 'chicken stock cubes') + ' + ' + fmt.ml(400, m) + ' hot water';
+                  }
+                },
+                {
+                  id: 'c_ing_4',
+                  text: function (m) {
+                    return fmt.tbsp(2, m) + ' unsalted butter';
+                  }
+                },
+                {
+                  id: 'c_ing_5',
+                  text: function (m) {
+                    return fmt.halfUnit(m, 'yellow onion', 'yellow onions');
+                  }
+                },
+                {
+                  id: 'c_ing_6',
+                  text: function (m) {
+                    return fmt.wholeCount(2, m, 'clove garlic', 'cloves garlic');
+                  }
+                },
+                {
+                  id: 'c_ing_7',
+                  text: function (m) {
+                    return fmt.rangeGrams(325, 350, m) + ' potatoes (1/2-inch cubes)';
+                  }
+                },
+                {
+                  id: 'c_ing_8',
+                  text: function (m) {
+                    return fmt.tbsp(2, m) + ' all-purpose flour';
+                  }
+                },
+                {
+                  id: 'c_ing_9',
+                  text: function (m) {
+                    return fmt.quarterTsp(m) + ' smoked paprika, ' + fmt.halfTsp(m) + ' dried thyme & ' + fmt.wholeCount(1, m, 'bay leaf', 'bay leaves');
+                  }
+                },
+                {
+                  id: 'c_ing_10',
+                  text: function (m) {
+                    return fmt.ml(200, m) + ' heavy / whipping cream';
+                  }
+                },
+                {
+                  id: 'c_ing_11',
+                  text: function (m) {
+                    return 'Black pepper & ' + fmt.wholeCount(1, m, 'lemon wedge', 'lemon wedges');
+                  }
+                }
+              ]
+            },
+            {
+              id: 'prep',
+              title: 'Prep',
+              icon: 'knife',
+              items: [
+                {
+                  id: 'c_prep_1',
+                  text: function (m) {
+                    return 'Thaw ' + fmt.grams(200, m) + ' clams and ' + fmt.grams(100, m) + ' prawns, rinse under cold water & drain well';
+                  }
+                },
+                {
+                  id: 'c_prep_2',
+                  text: function (m) {
+                    return 'Dissolve ' + fmt.halfUnit(m, 'chicken stock cube', 'chicken stock cubes') + ' in ' + fmt.ml(400, m) + ' hot water';
+                  }
+                },
+                {
+                  id: 'c_prep_3',
+                  text: function (m) {
+                    return 'Dice yellow onion, mince ' + fmt.wholeCount(2, m, 'clove garlic', 'cloves garlic') + ', peel & cube ' + fmt.rangeGrams(325, 350, m) + ' potatoes (1/2-inch)';
+                  }
+                }
+              ]
+            },
+            {
+              id: 'cooking',
+              title: 'Cooking',
+              icon: 'pot',
+              items: [
+                {
+                  id: 'c_cook_1',
+                  text: function (m) {
+                    return 'Melt ' + fmt.tbsp(2, m) + ' butter in a pot over medium heat';
+                  }
+                },
+                {
+                  id: 'c_cook_2',
+                  text: function () {
+                    return 'Add diced onion; soften 5–6 mins without browning';
+                  },
+                  timerMinutes: 5,
+                  timerLabel: 'Soften Onion (5m)'
+                },
+                {
+                  id: 'c_cook_3',
+                  text: function (m) {
+                    return 'Stir in minced garlic, ' + fmt.quarterTsp(m) + ' smoked paprika & ' + fmt.halfTsp(m) + ' thyme for 1 min';
+                  },
+                  timerMinutes: 1,
+                  timerLabel: 'Bloom Aromatics (1m)'
+                },
+                {
+                  id: 'c_cook_4',
+                  text: function (m) {
+                    return 'Whisk in ' + fmt.tbsp(2, m) + ' flour constantly into a pale paste for 1–2 mins';
+                  },
+                  timerMinutes: 2,
+                  timerLabel: 'Cook Roux Paste (2m)'
+                },
+                {
+                  id: 'c_cook_5',
+                  text: function (m) {
+                    return 'Slowly whisk in ' + fmt.ml(400, m) + ' chicken stock until smooth';
+                  }
+                },
+                {
+                  id: 'c_cook_6',
+                  text: function (m) {
+                    return 'Add cubed potatoes & ' + fmt.wholeCount(1, m, 'bay leaf', 'bay leaves') + '; bring to a boil, then simmer low for 12–15 mins until fork-tender';
+                  },
+                  timerMinutes: 12,
+                  timerLabel: 'Simmer Potatoes (12m)'
+                },
+                {
+                  id: 'c_cook_7',
+                  text: function () {
+                    return 'Mash a few extra potato cubes against the pot wall to thicken';
+                  }
+                },
+                {
+                  id: 'c_cook_8',
+                  text: function (m) {
+                    return 'Drop heat to very low; stir in ' + fmt.grams(200, m) + ' clams, ' + fmt.grams(100, m) + ' prawns & ' + fmt.ml(200, m) + ' heavy cream';
+                  }
+                },
+                {
+                  id: 'c_cook_9',
+                  text: function () {
+                    return 'Warm gently without boiling for 3 mins until prawns turn pink';
+                  },
+                  timerMinutes: 3,
+                  timerLabel: 'Warm Seafood & Cream (3m)'
+                },
+                {
+                  id: 'c_cook_10',
+                  text: function () {
+                    return 'Remove bay leaf; finish with black pepper & a fresh squeeze of lemon';
+                  }
+                }
+              ]
+            }
+          ]
+        },
+
+        puddingCake: {
+          id: 'puddingCake',
+          title: 'Hot Fudge Pudding Cake',
+          subtitle: 'Recipe inspired by @abharshomecafe • Bake at 350°F (175°C) for 55–60 mins',
+          hasPaxScaler: false,
+          sections: [
+            {
+              id: 'ingredients',
+              title: 'Ingredients',
+              icon: 'basket',
+              items: [
+                { id: 'p_ing_1', group: 'Cake Batter', text: function () { return '1/2 cup (114g) unsalted butter'; } },
+                { id: 'p_ing_2', group: 'Cake Batter', text: function () { return '1/2 cup (106g) dark brown sugar, packed'; } },
+                { id: 'p_ing_3', group: 'Cake Batter', text: function () { return '1 1/2 cups (188g) all-purpose flour'; } },
+                { id: 'p_ing_4', group: 'Cake Batter', text: function () { return '2 tsp (10g) baking powder'; } },
+                { id: 'p_ing_5', group: 'Cake Batter', text: function () { return 'Pinch of salt'; } },
+                { id: 'p_ing_6', group: 'Cake Batter', text: function () { return '1/3 cup (67g) granulated sugar'; } },
+                { id: 'p_ing_7', group: 'Cake Batter', text: function () { return '1/2 cup (50g) Dutch-processed cocoa powder'; } },
+                { id: 'p_ing_8', group: 'Cake Batter', text: function () { return '1 cup (236ml) milk'; } },
+                { id: 'p_ing_9', group: 'Cake Batter', text: function () { return '1 tbsp (20g) vanilla paste'; } },
+                { id: 'p_ing_10', group: 'Cake Batter', text: function () { return '1 cup (170g) semi-sweet chocolate chips'; } },
+                { id: 'p_ing_11', group: 'Chocolate Topping', text: function () { return '2 cups (402g) granulated sugar'; } },
+                { id: 'p_ing_12', group: 'Chocolate Topping', text: function () { return '3/4 cup (80g) Dutch-processed cocoa powder'; } },
+                { id: 'p_ing_13', group: 'Chocolate Topping', text: function () { return '1 1/2 cups (354ml) hot brewed coffee'; } }
+              ]
+            },
+            {
+              id: 'prep',
+              title: 'Prep',
+              icon: 'knife',
+              items: [
+                { id: 'p_prep_1', text: function () { return 'Preheat oven to 350°F (175°C) and grease an 8-inch or 9-inch square baking dish'; } },
+                { id: 'p_prep_2', text: function () { return 'Melt 1/2 cup (114g) unsalted butter and let cool slightly'; } },
+                { id: 'p_prep_3', text: function () { return 'Brew 1 1/2 cups (354ml) hot coffee for the topping'; } }
+              ]
+            },
+            {
+              id: 'cooking',
+              title: 'Cooking',
+              icon: 'pot',
+              items: [
+                { id: 'p_cook_1', text: function () { return 'Whisk flour, baking powder, salt, 1/3 cup granulated sugar, dark brown sugar, and 1/2 cup cocoa powder'; } },
+                { id: 'p_cook_2', text: function () { return 'Stir in melted butter, 1 cup milk, and 1 tbsp vanilla paste until smooth; fold in chocolate chips'; } },
+                { id: 'p_cook_3', text: function () { return 'Spread thick batter evenly into the prepared baking dish'; } },
+                { id: 'p_cook_4', text: function () { return 'In a separate bowl, mix 2 cups granulated sugar and 3/4 cup cocoa powder; sprinkle evenly over batter'; } },
+                { id: 'p_cook_5', text: function () { return 'Gently pour 1 1/2 cups hot brewed coffee evenly over the top (do not stir)'; } },
+                { id: 'p_cook_6', text: function () { return 'Bake at 350°F for 55–60 minutes until top is set and fudgy sauce bubbles underneath'; }, timerMinutes: 55, timerLabel: 'Bake Pudding Cake (55m)' }
+              ]
+            }
+          ]
+        }
+      };
+
+      /**
+       * =========================================================================
+       * 4. APPLICATION STATE & INITIALIZATION
+       * =========================================================================
+       */
+      var state = {
+        activeRecipeId: 'chowder',
+        paxMultiplier: 1,
+        checkedMap: {},
+        activeJumpTab: 'ingredients'
+      };
+
+      function loadSavedState() {
+        var savedRecipe = safeStorage.getItem(STORAGE_KEYS.ACTIVE_RECIPE);
+        if (savedRecipe && RECIPES[savedRecipe]) {
+          state.activeRecipeId = savedRecipe;
+        }
+
+        var savedPax = parseInt(safeStorage.getItem(STORAGE_KEYS.PAX_MULTIPLIER), 10);
+        if (savedPax === 1 || savedPax === 2 || savedPax === 3) {
+          state.paxMultiplier = savedPax;
+        }
+
+        var savedChecks = safeStorage.getItem(STORAGE_KEYS.CHECKED_ITEMS);
+        if (savedChecks) {
+          try {
+            var parsed = JSON.parse(savedChecks);
+            if (parsed && typeof parsed === 'object') {
+              state.checkedMap = parsed;
+            }
+          } catch (e) {
+            state.checkedMap = {};
+          }
+        }
+      }
+
+      function saveState() {
+        safeStorage.setItem(STORAGE_KEYS.ACTIVE_RECIPE, state.activeRecipeId);
+        safeStorage.setItem(STORAGE_KEYS.PAX_MULTIPLIER, String(state.paxMultiplier));
+        safeStorage.setItem(STORAGE_KEYS.CHECKED_ITEMS, JSON.stringify(state.checkedMap));
+      }
+
+      /**
+       * =========================================================================
+       * 5. SAFE DOM RENDERING & INTERACTIONS
+       * =========================================================================
+       */
+      function createSectionIconSvg(iconType) {
+        var ns = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('class', 'w-5 h-5');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2');
+        svg.setAttribute('viewBox', '0 0 24 24');
+
+        var path = document.createElementNS(ns, 'path');
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+
+        if (iconType === 'basket') {
+          path.setAttribute('d', 'M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z');
+        } else if (iconType === 'knife') {
+          path.setAttribute('d', 'M14.121 14.121L19 19m-7-7l7-7m-7 7l-2.879 2.879M12 12L9.121 9.121m0 5.758a3 3 0 10-4.243 4.243 3 3 0 004.243-4.243zm0-5.758a3 3 0 10-4.243-4.243 3 3 0 004.243 4.243z');
+        } else {
+          path.setAttribute('d', 'M17.657 18.657A8 8 0 016.343 7.343S7 9 9 10c0-2 .5-5 2.986-7C14 5 16.09 5.777 17.656 7.343A7.975 7.975 0 0120 13a7.975 7.975 0 01-2.343 5.657z');
+        }
+
+        svg.appendChild(path);
+        return svg;
+      }
+
+      function createCheckmarkSvg() {
+        var ns = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('class', 'w-4 h-4 text-white');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '3');
+        svg.setAttribute('viewBox', '0 0 24 24');
+
+        var path = document.createElementNS(ns, 'path');
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+        path.setAttribute('d', 'M5 13l4 4L19 7');
+        svg.appendChild(path);
+        return svg;
+      }
+
+      function createClockBadgeSvg() {
+        var ns = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('class', 'w-3.5 h-3.5');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2.2');
+        svg.setAttribute('viewBox', '0 0 24 24');
+
+        var path = document.createElementNS(ns, 'path');
+        path.setAttribute('stroke-linecap', 'round');
+        path.setAttribute('stroke-linejoin', 'round');
+        path.setAttribute('d', 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z');
+        svg.appendChild(path);
+        return svg;
+      }
+
+      function updateProgressUI() {
+        var recipe = RECIPES[state.activeRecipeId];
+        var total = 0;
+        var completed = 0;
+
+        for (var s = 0; s < recipe.sections.length; s++) {
+          var items = recipe.sections[s].items;
+          for (var i = 0; i < items.length; i++) {
+            total++;
+            if (state.checkedMap[items[i].id]) {
+              completed++;
+            }
+          }
+        }
+
+        var pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+        var progressText = document.getElementById('progressText');
+        var progressBar = document.getElementById('progressBar');
+        if (progressText) progressText.textContent = completed + ' of ' + total + ' completed';
+        if (progressBar) progressBar.style.width = pct + '%';
+      }
+
+      function updateJumpTabHighlight(activeSectionId) {
+        state.activeJumpTab = activeSectionId;
+        var buttons = document.querySelectorAll('.jump-tab-btn');
+        for (var i = 0; i < buttons.length; i++) {
+          var btn = buttons[i];
+          var isSelected = btn.getAttribute('data-jump-target') === activeSectionId;
+          btn.className = 'jump-tab-btn py-2.5 px-2 rounded-xl text-sm sm:text-base font-semibold transition-all ' +
+            (isSelected
+              ? 'bg-terracotta text-white shadow-sm'
+              : 'text-espresso hover:bg-white/60');
+        }
+      }
+
+      function renderRecipe() {
+        var recipe = RECIPES[state.activeRecipeId] || RECIPES.chowder;
+        var switcher = document.getElementById('recipeSwitcher');
+        if (switcher) switcher.value = recipe.id;
+
+        var titleEl = document.getElementById('recipeTitle');
+        var subtitleEl = document.getElementById('recipeSubtitle');
+        if (titleEl) titleEl.textContent = recipe.title;
+        if (subtitleEl) subtitleEl.textContent = recipe.subtitle;
+
+        // Portion scaler visibility & active button styling
+        var paxWrapper = document.getElementById('paxControlWrapper');
+        var paxBadge = document.getElementById('paxScaleBadge');
+        if (paxWrapper) {
+          if (recipe.hasPaxScaler) {
+            paxWrapper.classList.remove('hidden');
+            if (paxBadge) {
+              var labels = { 1: 'Base Batch (1×)', 2: 'Double Batch (2×)', 3: 'Triple Batch (3×)' };
+              paxBadge.textContent = labels[state.paxMultiplier] || 'Base Batch (1×)';
+            }
+            var paxButtons = document.querySelectorAll('.pax-btn');
+            for (var p = 0; p < paxButtons.length; p++) {
+              var btn = paxButtons[p];
+              var btnVal = parseInt(btn.getAttribute('data-pax'), 10);
+              var isSelected = btnVal === state.paxMultiplier;
+              btn.className = 'pax-btn py-3 px-2 rounded-xl text-sm sm:text-base font-semibold transition-all ' +
+                (isSelected
+                  ? 'bg-terracotta text-white shadow-sm'
+                  : 'text-espresso hover:bg-white/60');
+            }
+          } else {
+            paxWrapper.classList.add('hidden');
+          }
+        }
+
+        // Render Sections safely via DOM methods
+        var container = document.getElementById('recipeSections');
+        if (!container) return;
+        container.innerHTML = '';
+
+        for (var s = 0; s < recipe.sections.length; s++) {
+          var sec = recipe.sections[s];
+          var card = document.createElement('section');
+          card.id = 'section-' + sec.id;
+          card.setAttribute('data-section-id', sec.id);
+          card.className = 'recipe-section-card bg-card border border-sand rounded-3xl shadow-sm overflow-hidden';
+
+          // Section Header
+          var headerDiv = document.createElement('div');
+          headerDiv.className = 'px-5 py-4 bg-cream/70 border-b border-sand flex items-center justify-between';
+
+          var leftHeader = document.createElement('div');
+          leftHeader.className = 'flex items-center gap-2.5';
+
+          var iconBox = document.createElement('span');
+          iconBox.className = 'w-9 h-9 rounded-xl bg-terracottaSoft text-terracotta flex items-center justify-center shrink-0';
+          iconBox.appendChild(createSectionIconSvg(sec.icon));
+
+          var secTitle = document.createElement('h2');
+          secTitle.className = 'font-serif text-xl sm:text-2xl font-bold text-espresso';
+          secTitle.textContent = sec.title;
+
+          leftHeader.appendChild(iconBox);
+          leftHeader.appendChild(secTitle);
+
+          var countSpan = document.createElement('span');
+          countSpan.className = 'text-xs font-semibold text-muted bg-card px-2.5 py-1 rounded-full border border-sand';
+          countSpan.textContent = sec.items.length + (sec.items.length === 1 ? ' item' : ' items');
+
+          headerDiv.appendChild(leftHeader);
+          headerDiv.appendChild(countSpan);
+          card.appendChild(headerDiv);
+
+          // Items List
+          var listDiv = document.createElement('div');
+          listDiv.className = 'divide-y divide-sand/70';
+
+          var currentGroup = null;
+          var stepNumber = 0;
+
+          for (var i = 0; i < sec.items.length; i++) {
+            var item = sec.items[i];
+            stepNumber++;
+
+            // Optional Subgroup Header (e.g., Cake Batter / Chocolate Topping)
+            if (item.group && item.group !== currentGroup) {
+              currentGroup = item.group;
+              var subHeader = document.createElement('div');
+              subHeader.className = 'px-5 py-2.5 bg-sand/35 text-xs font-bold uppercase tracking-wider text-terracottaDark';
+              subHeader.textContent = currentGroup;
+              listDiv.appendChild(subHeader);
+            }
+
+            var isChecked = Boolean(state.checkedMap[item.id]);
+            var row = document.createElement('div');
+            row.className = 'check-row px-4 sm:px-5 py-3.5 sm:py-4 flex items-start gap-3.5 cursor-pointer select-none hover:bg-cream/50' + (isChecked ? ' is-checked' : '');
+            row.setAttribute('role', 'checkbox');
+            row.setAttribute('aria-checked', isChecked ? 'true' : 'false');
+            row.setAttribute('tabindex', '0');
+
+            // Custom Large Tap-Friendly Checkbox
+            var checkboxBox = document.createElement('span');
+            checkboxBox.className = 'mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-colors ' +
+              (isChecked ? 'bg-sage border-sage' : 'bg-white border-muted/50');
+            if (isChecked) {
+              checkboxBox.appendChild(createCheckmarkSvg());
+            }
+
+            // Text Content
+            var textWrapper = document.createElement('div');
+            textWrapper.className = 'flex-1 min-w-0';
+
+            var textP = document.createElement('p');
+            textP.className = 'item-text text-[15px] sm:text-base leading-relaxed font-medium text-espresso';
+
+            var rawText = item.text(state.paxMultiplier);
+            if (sec.id !== 'ingredients') {
+              var stepPrefix = document.createElement('span');
+              stepPrefix.className = 'font-bold text-terracotta mr-1.5';
+              stepPrefix.textContent = stepNumber + '.';
+              textP.appendChild(stepPrefix);
+            }
+            textP.appendChild(document.createTextNode(rawText));
+            textWrapper.appendChild(textP);
+
+            row.appendChild(checkboxBox);
+            row.appendChild(textWrapper);
+
+            // Optional Quick-Timer Badge Button
+            if (item.timerMinutes) {
+              var timerBtn = document.createElement('button');
+              timerBtn.type = 'button';
+              timerBtn.className = 'shrink-0 self-center inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-terracottaSoft hover:bg-terracotta text-terracottaDark hover:text-white border border-terracotta/25 text-xs font-bold transition-colors active:scale-95';
+              timerBtn.appendChild(createClockBadgeSvg());
+
+              var badgeLabel = document.createElement('span');
+              badgeLabel.textContent = item.timerMinutes + 'm';
+              timerBtn.appendChild(badgeLabel);
+
+              (function (mins, lbl) {
+                timerBtn.addEventListener('click', function (ev) {
+                  ev.stopPropagation();
+                  startTimerWithDuration(mins * 60, lbl);
+                });
+              })(item.timerMinutes, item.timerLabel || (item.timerMinutes + ' Min Timer'));
+
+              row.appendChild(timerBtn);
+            }
+
+            // Toggle Checkbox Handler
+            (function (itemId) {
+              function toggleItem() {
+                state.checkedMap[itemId] = !state.checkedMap[itemId];
+                saveState();
+                renderRecipe();
+              }
+              row.addEventListener('click', toggleItem);
+              row.addEventListener('keydown', function (ev) {
+                if (ev.key === ' ' || ev.key === 'Enter') {
+                  ev.preventDefault();
+                  toggleItem();
+                }
+              });
+            })(item.id);
+
+            listDiv.appendChild(row);
+          }
+
+          card.appendChild(listDiv);
+          container.appendChild(card);
+        }
+
+        updateProgressUI();
+      }
+
+      /**
+       * =========================================================================
+       * 6. BACKGROUND-SAFE WALL-CLOCK KITCHEN TIMER + WEB AUDIO CHIME
+       * =========================================================================
+       */
+      var timerState = {
+        durationSec: 300,      // Default 5:00
+        remainingSec: 300,
+        endTimestamp: null,    // Wall-clock Date.now() target when running
+        isRunning: false,
+        label: 'Kitchen Timer',
+        intervalId: null,
+        alarmIntervalId: null
+      };
+
+      var audioCtx = null;
+
+      function ensureAudioContext() {
+        var AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return null;
+        if (!audioCtx) {
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(function () {});
+        }
+        return audioCtx;
+      }
+
+      function playChimeOnce() {
+        var ctx = ensureAudioContext();
+        if (!ctx) return;
+        try {
+          var now = ctx.currentTime;
+          var notes = [587.33, 880.0]; // D5 -> A5 warm chime
+          for (var i = 0; i < notes.length; i++) {
+            var osc = ctx.createOscillator();
+            var gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(notes[i], now + i * 0.18);
+
+            gain.gain.setValueAtTime(0.001, now + i * 0.18);
+            gain.gain.exponentialRampToValueAtTime(0.22, now + i * 0.18 + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.18 + 0.65);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + i * 0.18);
+            osc.stop(now + i * 0.18 + 0.7);
+          }
+        } catch (e) {
+          // Ignore audio block if device is muted
+        }
+      }
+
+      function startAlarmChime() {
+        stopAlarmChime();
+        playChimeOnce();
+        timerState.alarmIntervalId = window.setInterval(playChimeOnce, 2200);
+      }
+
+      function stopAlarmChime() {
+        if (timerState.alarmIntervalId !== null) {
+          window.clearInterval(timerState.alarmIntervalId);
+          timerState.alarmIntervalId = null;
+        }
+      }
+
+      function saveTimerState() {
+        safeStorage.setItem(STORAGE_KEYS.TIMER_STATE, JSON.stringify({
+          durationSec: timerState.durationSec,
+          remainingSec: timerState.remainingSec,
+          endTimestamp: timerState.endTimestamp,
+          isRunning: timerState.isRunning,
+          label: timerState.label
+        }));
+      }
+
+      function formatMMSS(totalSec) {
+        var clamped = Math.max(0, Math.ceil(totalSec));
+        var mins = Math.floor(clamped / 60);
+        var secs = clamped % 60;
+        var mStr = mins < 10 ? '0' + mins : String(mins);
+        var sStr = secs < 10 ? '0' + secs : String(secs);
+        return mStr + ':' + sStr;
+      }
+
+      function updateTimerDisplay() {
+        var displayBox = document.getElementById('timerDisplayBox');
+        var labelEl = document.getElementById('timerLabelDisplay');
+        var subStatusEl = document.getElementById('timerSubStatus');
+        var statusDot = document.getElementById('timerStatusDot');
+        var startPauseBtn = document.getElementById('timerStartPauseBtn');
+
+        if (displayBox) {
+          displayBox.textContent = formatMMSS(timerState.remainingSec);
+          if (timerState.isRunning) {
+            displayBox.classList.add('timer-active-ring', 'border-terracotta', 'text-terracottaDark');
+            displayBox.classList.remove('border-sand', 'text-espresso');
+          } else {
+            displayBox.classList.remove('timer-active-ring', 'border-terracotta', 'text-terracottaDark');
+            displayBox.classList.add('border-sand', 'text-espresso');
+          }
+        }
+
+        if (labelEl) labelEl.textContent = timerState.label;
+
+        if (subStatusEl && statusDot) {
+          if (timerState.isRunning) {
+            statusDot.className = 'w-2 h-2 rounded-full bg-terracotta animate-ping shrink-0';
+            subStatusEl.textContent = 'Running in background • Safe to lock phone';
+          } else if (timerState.remainingSec > 0 && timerState.remainingSec < timerState.durationSec) {
+            statusDot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
+            subStatusEl.textContent = 'Paused • Tap Resume to continue';
+          } else {
+            statusDot.className = 'w-2 h-2 rounded-full bg-muted shrink-0';
+            subStatusEl.textContent = 'Background-safe • Tap preset or Start';
+          }
+        }
+
+        if (startPauseBtn) {
+          if (timerState.isRunning) {
+            startPauseBtn.textContent = 'Pause';
+            startPauseBtn.className = 'px-4 py-2.5 rounded-xl bg-espresso hover:bg-espresso/90 text-white font-semibold text-sm shadow-sm active:scale-[0.97] transition-all';
+          } else {
+            startPauseBtn.textContent = (timerState.remainingSec < timerState.durationSec && timerState.remainingSec > 0) ? 'Resume' : 'Start';
+            startPauseBtn.className = 'px-4 py-2.5 rounded-xl bg-terracotta hover:bg-terracottaDark text-white font-semibold text-sm shadow-sm active:scale-[0.97] transition-all';
+          }
+        }
+      }
+
+      function triggerTimerComplete() {
+        timerState.isRunning = false;
+        timerState.endTimestamp = null;
+        timerState.remainingSec = 0;
+        if (timerState.intervalId !== null) {
+          window.clearInterval(timerState.intervalId);
+          timerState.intervalId = null;
+        }
+        saveTimerState();
+        updateTimerDisplay();
+
+        var modal = document.getElementById('timerCompleteModal');
+        var modalLabel = document.getElementById('alarmModalLabel');
+        if (modalLabel) modalLabel.textContent = timerState.label + ' is finished!';
+        if (modal) {
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        }
+        startAlarmChime();
+      }
+
+      function syncTimerWithWallClock() {
+        if (!timerState.isRunning || !timerState.endTimestamp) {
+          updateTimerDisplay();
+          return;
+        }
+
+        var msLeft = timerState.endTimestamp - Date.now();
+        if (msLeft <= 0) {
+          triggerTimerComplete();
+        } else {
+          timerState.remainingSec = Math.ceil(msLeft / 1000);
+          updateTimerDisplay();
+        }
+      }
+
+      function ensureTickInterval() {
+        if (timerState.intervalId !== null) {
+          window.clearInterval(timerState.intervalId);
+        }
+        timerState.intervalId = window.setInterval(syncTimerWithWallClock, 250);
+      }
+
+      function startTimer() {
+        ensureAudioContext();
+        if (timerState.remainingSec <= 0) {
+          timerState.remainingSec = timerState.durationSec;
+        }
+        timerState.isRunning = true;
+        timerState.endTimestamp = Date.now() + (timerState.remainingSec * 1000);
+        saveTimerState();
+        updateTimerDisplay();
+        ensureTickInterval();
+      }
+
+      function pauseTimer() {
+        if (!timerState.isRunning) return;
+        syncTimerWithWallClock();
+        timerState.isRunning = false;
+        timerState.endTimestamp = null;
+        if (timerState.intervalId !== null) {
+          window.clearInterval(timerState.intervalId);
+          timerState.intervalId = null;
+        }
+        saveTimerState();
+        updateTimerDisplay();
+      }
+
+      function resetTimer() {
+        stopAlarmChime();
+        timerState.isRunning = false;
+        timerState.endTimestamp = null;
+        timerState.remainingSec = timerState.durationSec;
+        if (timerState.intervalId !== null) {
+          window.clearInterval(timerState.intervalId);
+          timerState.intervalId = null;
+        }
+        saveTimerState();
+        updateTimerDisplay();
+      }
+
+      function startTimerWithDuration(seconds, customLabel) {
+        stopAlarmChime();
+        var modal = document.getElementById('timerCompleteModal');
+        if (modal) {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+        }
+        timerState.durationSec = seconds;
+        timerState.remainingSec = seconds;
+        timerState.label = customLabel || 'Kitchen Timer';
+        startTimer();
+      }
+
+      function loadSavedTimer() {
+        var raw = safeStorage.getItem(STORAGE_KEYS.TIMER_STATE);
+        if (!raw) {
+          updateTimerDisplay();
+          return;
+        }
+        try {
+          var saved = JSON.parse(raw);
+          if (saved && typeof saved === 'object') {
+            timerState.durationSec = saved.durationSec || 300;
+            timerState.label = saved.label || 'Kitchen Timer';
+            if (saved.isRunning && saved.endTimestamp) {
+              timerState.isRunning = true;
+              timerState.endTimestamp = saved.endTimestamp;
+              syncTimerWithWallClock();
+              if (timerState.isRunning) {
+                ensureTickInterval();
+              }
+            } else {
+              timerState.isRunning = false;
+              timerState.endTimestamp = null;
+              timerState.remainingSec = typeof saved.remainingSec === 'number' ? saved.remainingSec : timerState.durationSec;
+              updateTimerDisplay();
+            }
+          }
+        } catch (e) {
+          updateTimerDisplay();
+        }
+      }
+
+      /**
+       * =========================================================================
+       * 7. EVENT BINDINGS & SCROLL-SPY ON DOMContentLoaded
+       * =========================================================================
+       */
+      document.addEventListener('DOMContentLoaded', function () {
+        loadSavedState();
+        renderRecipe();
+        loadSavedTimer();
+
+        // 1. Recipe Switcher Dropdown
+        var switcher = document.getElementById('recipeSwitcher');
+        if (switcher) {
+          switcher.addEventListener('change', function (ev) {
+            var nextId = ev.target.value;
+            if (RECIPES[nextId]) {
+              state.activeRecipeId = nextId;
+              saveState();
+              renderRecipe();
+              updateJumpTabHighlight('ingredients');
+            }
+          });
+        }
+
+        // 2. Portion Size Segmented Control (1-2, 3-4, 5-6 Pax)
+        var paxButtons = document.querySelectorAll('.pax-btn');
+        for (var p = 0; p < paxButtons.length; p++) {
+          paxButtons[p].addEventListener('click', function () {
+            var mult = parseInt(this.getAttribute('data-pax'), 10);
+            if (mult === 1 || mult === 2 || mult === 3) {
+              state.paxMultiplier = mult;
+              saveState();
+              renderRecipe();
+            }
+          });
+        }
+
+        // 3. Reset Checkboxes Button (Current Recipe Only)
+        var resetChecksBtn = document.getElementById('resetChecksBtn');
+        if (resetChecksBtn) {
+          resetChecksBtn.addEventListener('click', function () {
+            var recipe = RECIPES[state.activeRecipeId];
+            if (!recipe) return;
+            for (var s = 0; s < recipe.sections.length; s++) {
+              var items = recipe.sections[s].items;
+              for (var i = 0; i < items.length; i++) {
+                delete state.checkedMap[items[i].id];
+              }
+            }
+            saveState();
+            renderRecipe();
+          });
+        }
+
+        // 4. Sticky Section Jump Tab Bar
+        var jumpButtons = document.querySelectorAll('.jump-tab-btn');
+        for (var j = 0; j < jumpButtons.length; j++) {
+          jumpButtons[j].addEventListener('click', function () {
+            var targetId = this.getAttribute('data-jump-target');
+            updateJumpTabHighlight(targetId);
+            var targetEl = document.getElementById('section-' + targetId);
+            if (targetEl) {
+              targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          });
+        }
+
+        // Scroll-spy to highlight active tab as user scrolls naturally
+        window.addEventListener('scroll', function () {
+          var sectionIds = ['ingredients', 'prep', 'cooking'];
+          var offsetThreshold = 135;
+          var currentActive = 'ingredients';
+
+          for (var i = 0; i < sectionIds.length; i++) {
+            var el = document.getElementById('section-' + sectionIds[i]);
+            if (el) {
+              var rect = el.getBoundingClientRect();
+              if (rect.top <= offsetThreshold) {
+                currentActive = sectionIds[i];
+              }
+            }
+          }
+
+          if (currentActive !== state.activeJumpTab) {
+            updateJumpTabHighlight(currentActive);
+          }
+        }, { passive: true });
+
+        // 5. Kitchen Timer Controls
+        var startPauseBtn = document.getElementById('timerStartPauseBtn');
+        if (startPauseBtn) {
+          startPauseBtn.addEventListener('click', function () {
+            if (timerState.isRunning) {
+              pauseTimer();
+            } else {
+              startTimer();
+            }
+          });
+        }
+
+        var resetTimerBtn = document.getElementById('timerResetBtn');
+        if (resetTimerBtn) {
+          resetTimerBtn.addEventListener('click', resetTimer);
+        }
+
+        var presetBtns = document.querySelectorAll('.preset-btn');
+        for (var k = 0; k < presetBtns.length; k++) {
+          presetBtns[k].addEventListener('click', function () {
+            var mins = parseInt(this.getAttribute('data-preset'), 10);
+            if (mins > 0) {
+              startTimerWithDuration(mins * 60, mins + ' Min Timer');
+            }
+          });
+        }
+
+        var customForm = document.getElementById('customTimerForm');
+        var customInput = document.getElementById('customMinutesInput');
+        if (customForm && customInput) {
+          customForm.addEventListener('submit', function (ev) {
+            ev.preventDefault();
+            var mins = parseInt(customInput.value, 10);
+            if (mins >= 1 && mins <= 240) {
+              customInput.value = '';
+              customInput.blur();
+              startTimerWithDuration(mins * 60, mins + ' Min Custom Timer');
+            }
+          });
+        }
+
+        // Alarm Completion Modal Buttons
+        var dismissBtn = document.getElementById('dismissAlarmBtn');
+        if (dismissBtn) {
+          dismissBtn.addEventListener('click', function () {
+            stopAlarmChime();
+            var modal = document.getElementById('timerCompleteModal');
+            if (modal) {
+              modal.classList.add('hidden');
+              modal.classList.remove('flex');
+            }
+            resetTimer();
+          });
+        }
+
+        var snoozeBtn = document.getElementById('snoozeOneMinBtn');
+        if (snoozeBtn) {
+          snoozeBtn.addEventListener('click', function () {
+            startTimerWithDuration(60, '+1 Extra Minute');
+          });
+        }
+
+        // 6. Background / Lock-Screen Re-sync Listeners for iOS Safari
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') {
+            syncTimerWithWallClock();
+          }
+        });
+        window.addEventListener('pageshow', syncTimerWithWallClock);
+        window.addEventListener('focus', syncTimerWithWallClock);
+      });
+    })();
+  </script>
+</body>
+</html>
